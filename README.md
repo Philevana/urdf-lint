@@ -48,6 +48,16 @@ Mesh filenames are resolved and checked for existence: relative paths
 against the URDF's directory, `package://` paths against `--package`
 mappings, plus mesh scale and extension sanity.
 
+## Simulator readiness profiles (v0.3)
+
+`--profile mujoco` / `--profile isaac` adds heuristic warnings for things
+that pass URDF validation but bite inside a simulator: unsupported joint
+types and mesh formats per simulator, tiny principal moments that make
+solvers twitchy, center of mass outside the geometry, inertia wildly
+inconsistent with link size/mass (classic mm-vs-m CAD export), extreme
+link mass ratios, and (MuJoCo) joints without damping/friction whose
+defaults will differ from your other simulator.
+
 ## What it checks
 
 **Links**

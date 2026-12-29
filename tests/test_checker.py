@@ -95,3 +95,38 @@ class TestXacroAndMesh(unittest.TestCase):
           <link name="${missing}"/></robot>"""
         issues = check_urdf(xml, filename="r.urdf.xacro")
         self.assertIn("xacro-expand", [i.code for i in issues])
+
+
+class TestProfiles(unittest.TestCase):
+    XML = """<robot name="r">
+      <link name="base">
+        <inertial><origin xyz="5 0 0"/><mass value="10"/>
+        <inertia ixx="100" ixy="0" ixz="0" iyy="100" iyz="0" izz="100"/></inertial>
+        <collision><geometry><box size="0.2 0.2 0.2"/></geometry></collision>
+        <visual><geometry><mesh filename="a.dae"/></geometry></visual>
+      </link>
+      <link name="tip">
+        <inertial><mass value="0.001"/>
+        <inertia ixx="1e-9" ixy="0" ixz="0" iyy="1e-9" iyz="0" izz="1e-9"/></inertial>
+      </link>
+      <joint name="j" type="planar">
+        <parent link="base"/><child link="tip"/>
+      </joint></robot>"""
+
+    def test_mujoco_profile_flags(self):
+        codes = {i.code for i in check_urdf(self.XML, profile="mujoco")}
+        self.assertIn("mujoco-mesh-format", codes)      # .dae not in MuJoCo
+        self.assertIn("mujoco-joint-type", codes)       # planar unsupported
+        self.assertIn("mujoco-inertia-tiny", codes)
+        self.assertIn("com-outside-geometry", codes)
+        self.assertIn("inertia-implausible", codes)
+
+    def test_isaac_accepts_dae(self):
+        codes = {i.code for i in check_urdf(self.XML, profile="isaac")}
+        self.assertNotIn("isaac-mesh-format", codes)
+
+    def test_clean_example_quiet_under_profiles(self):
+        for profile in ("mujoco", "isaac"):
+            issues = check_file(EXAMPLES / "two_link_arm.urdf", profile=profile)
+            self.assertEqual([i.code for i in issues
+                              if i.severity == "error"], [])

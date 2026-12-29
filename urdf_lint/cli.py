@@ -17,6 +17,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="Output issues as JSON")
     parser.add_argument("--strict", action="store_true",
                         help="Treat warnings as failures too")
+    parser.add_argument("--profile", choices=["mujoco", "isaac"],
+                        help="Also run simulator-readiness checks")
     parser.add_argument("--package", action="append", default=[],
                         metavar="NAME=PATH",
                         help="Map a ROS package name to a directory for "
@@ -34,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
     failed = False
     for path in args.files:
         try:
-            issues = check_file(path, package_map=package_map or None)
+            issues = check_file(path, package_map=package_map or None, profile=args.profile)
         except OSError as exc:
             print(f"{path}: cannot read file ({exc})", file=sys.stderr)
             failed = True

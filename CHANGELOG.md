@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- `--profile mujoco|isaac` simulator-readiness checks: unsupported joint
+  types/mesh formats, tiny inertia, COM outside geometry, implausible
+  inertia vs size/mass, extreme mass ratios, missing joint dynamics
+- 3 new tests (15 total)
+
 ## 0.2.0
 
 - xacro support: built-in dependency-free expander (properties, macros,

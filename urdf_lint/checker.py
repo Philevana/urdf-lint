@@ -249,7 +249,7 @@ def _check_limit(joint: ET.Element, name: str, issues: list[Issue]) -> None:
 
 
 def check_urdf(xml_text: str, base_dir=None, package_map=None,
-               filename: str = "") -> list[Issue]:
+               filename: str = "", profile: str | None = None) -> list[Issue]:
     """Check URDF (or xacro) given as a string. Returns Issue objects.
 
     ``base_dir`` enables mesh existence checks relative to that directory;
@@ -278,11 +278,14 @@ def check_urdf(xml_text: str, base_dir=None, package_map=None,
                       f"Root element is <{root.tag}>, expected <robot>.")]
     links = _check_links(root, issues, base_dir, package_map)
     _check_joints(root, links, issues)
+    if profile:
+        from .profiles import check_profile
+        issues.extend(check_profile(root, profile))
     return issues
 
 
-def check_file(path: str | Path, package_map=None) -> list[Issue]:
+def check_file(path: str | Path, package_map=None, profile: str | None = None) -> list[Issue]:
     path = Path(path)
     return check_urdf(path.read_text(encoding="utf-8"),
                       base_dir=path.parent, package_map=package_map,
-                      filename=path.name)
+                      filename=path.name, profile=profile)
