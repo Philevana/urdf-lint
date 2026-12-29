@@ -1,0 +1,23 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="two_link_arm">
+  <xacro:property name="link_mass" value="1.5"/>
+  <xacro:property name="link_length" value="0.4"/>
+  <xacro:macro name="arm_link" params="name mass">
+    <link name="${name}">
+      <inertial>
+        <mass value="${mass}"/>
+        <inertia ixx="0.01" ixy="0" ixz="0" iyy="0.01" iyz="0" izz="0.01"/>
+      </inertial>
+      <visual><geometry><mesh filename="meshes/cube.stl"/></geometry></visual>
+      <collision><geometry><box size="${link_length} 0.05 0.05"/></geometry></collision>
+    </link>
+  </xacro:macro>
+  <xacro:arm_link name="base_link" mass="${link_mass * 2}"/>
+  <xacro:arm_link name="upper_arm" mass="${link_mass}"/>
+  <joint name="shoulder" type="revolute">
+    <parent link="base_link"/>
+    <child link="upper_arm"/>
+    <axis xyz="0 1 0"/>
+    <limit lower="${-pi/2}" upper="${pi/2}" effort="50" velocity="2"/>
+  </joint>
+</robot>

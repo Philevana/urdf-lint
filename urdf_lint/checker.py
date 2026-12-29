@@ -34,7 +34,7 @@ def _float(value, default=None):
         return default
 
 
-def _check_links(root: ET.Element, issues: list[Issue]) -> dict[str, ET.Element]:
+def _check_links(root: ET.Element, issues: list[Issue], base_dir=None, package_map=None) -> dict[str, ET.Element]:
     links: dict[str, ET.Element] = {}
     for link in root.findall("link"):
         name = link.get("name", "")
@@ -46,7 +46,7 @@ def _check_links(root: ET.Element, issues: list[Issue]) -> dict[str, ET.Element]
             continue
         links[name] = link
         _check_inertial(link, name, issues)
-        _check_geometry(link, name, issues)
+        _check_geometry(link, name, issues, base_dir, package_map)
     if not links:
         issues.append(Issue("error", "no-links", "The robot contains no <link> elements."))
     return links
@@ -94,7 +94,27 @@ def _check_inertial(link: ET.Element, name: str, issues: list[Issue]) -> None:
                 "triangle inequality; no real rigid body has this inertia tensor.", name))
 
 
-def _check_geometry(link: ET.Element, name: str, issues: list[Issue]) -> None:
+MESH_EXTENSIONS = {".stl", ".dae", ".obj", ".glb", ".gltf", ".ply"}
+
+
+def _resolve_mesh(filename: str, base_dir, package_map) -> Path | None:
+    """Resolve a mesh filename to a local path, or None if unresolvable."""
+    if filename.startswith("package://"):
+        rest = filename[len("package://"):]
+        pkg, _, rel = rest.partition("/")
+        if package_map and pkg in package_map:
+            return Path(package_map[pkg]) / rel
+        return None
+    if filename.startswith("file://"):
+        return Path(filename[len("file://"):])
+    path = Path(filename)
+    if path.is_absolute():
+        return path
+    return (Path(base_dir) / path) if base_dir else path
+
+
+def _check_geometry(link: ET.Element, name: str, issues: list[Issue],
+                    base_dir=None, package_map=None) -> None:
     for kind in ("visual", "collision"):
         for el in link.findall(kind):
             geometry = el.find("geometry")
@@ -103,9 +123,39 @@ def _check_geometry(link: ET.Element, name: str, issues: list[Issue]) -> None:
                                     f"Link '{name}' has a <{kind}> without geometry.", name))
                 continue
             mesh = geometry.find("mesh")
-            if mesh is not None and not mesh.get("filename"):
+            if mesh is None:
+                continue
+            filename = mesh.get("filename")
+            if not filename:
                 issues.append(Issue("error", "mesh-no-filename",
                                     f"Link '{name}' {kind} mesh has no filename.", name))
+                continue
+            scale = mesh.get("scale")
+            if scale:
+                parts = [_float(v) for v in scale.split()]
+                if len(parts) != 3 or any(v is None or v <= 0 for v in parts):
+                    issues.append(Issue(
+                        "error", "mesh-scale-invalid",
+                        f"Link '{name}' {kind} mesh scale '{scale}' is not "
+                        "three positive numbers.", name))
+            suffix = Path(filename).suffix.lower()
+            if suffix and suffix not in MESH_EXTENSIONS:
+                issues.append(Issue(
+                    "warning", "mesh-extension-unknown",
+                    f"Link '{name}' {kind} mesh '{filename}' has unusual "
+                    f"extension '{suffix}'.", name))
+            if base_dir is not None:
+                resolved = _resolve_mesh(filename, base_dir, package_map)
+                if resolved is None:
+                    issues.append(Issue(
+                        "warning", "mesh-package-unresolved",
+                        f"Link '{name}' {kind} mesh '{filename}' cannot be "
+                        "resolved; pass --package NAME=PATH to check it.", name))
+                elif not resolved.exists():
+                    issues.append(Issue(
+                        "error", "mesh-not-found",
+                        f"Link '{name}' {kind} mesh '{filename}' not found "
+                        f"(looked at {resolved}).", name))
 
 
 def _check_joints(root: ET.Element, links: dict, issues: list[Issue]) -> None:
@@ -198,9 +248,27 @@ def _check_limit(joint: ET.Element, name: str, issues: list[Issue]) -> None:
                                 f"Joint '{name}' limit {key} must be > 0, got {value}.", name))
 
 
-def check_urdf(xml_text: str) -> list[Issue]:
-    """Check URDF given as a string. Returns a list of Issue objects."""
+def check_urdf(xml_text: str, base_dir=None, package_map=None,
+               filename: str = "") -> list[Issue]:
+    """Check URDF (or xacro) given as a string. Returns Issue objects.
+
+    ``base_dir`` enables mesh existence checks relative to that directory;
+    ``package_map`` maps ROS package names to directories for
+    ``package://`` mesh paths.
+    """
+    from .xacro import XacroError, expand_xacro, is_xacro
+
     issues: list[Issue] = []
+    if is_xacro(xml_text, filename):
+        try:
+            xml_text, warnings = expand_xacro(
+                xml_text, base_dir or ".", package_map)
+        except XacroError as exc:
+            return [Issue("error", "xacro-expand", f"xacro expansion failed: {exc}")]
+        except ET.ParseError as exc:
+            return [Issue("error", "xml-parse", f"XML parse error: {exc}")]
+        for warning in warnings:
+            issues.append(Issue("warning", "xacro-unsupported", warning))
     try:
         root = ET.fromstring(xml_text)
     except ET.ParseError as exc:
@@ -208,10 +276,13 @@ def check_urdf(xml_text: str) -> list[Issue]:
     if root.tag != "robot":
         return [Issue("error", "root-not-robot",
                       f"Root element is <{root.tag}>, expected <robot>.")]
-    links = _check_links(root, issues)
+    links = _check_links(root, issues, base_dir, package_map)
     _check_joints(root, links, issues)
     return issues
 
 
-def check_file(path: str | Path) -> list[Issue]:
-    return check_urdf(Path(path).read_text(encoding="utf-8"))
+def check_file(path: str | Path, package_map=None) -> list[Issue]:
+    path = Path(path)
+    return check_urdf(path.read_text(encoding="utf-8"),
+                      base_dir=path.parent, package_map=package_map,
+                      filename=path.name)

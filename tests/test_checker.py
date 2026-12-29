@@ -62,3 +62,36 @@ class TestChecker(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestXacroAndMesh(unittest.TestCase):
+    def test_xacro_example_expands_clean(self):
+        path = Path(__file__).parent.parent / "examples" / "two_link_arm.urdf.xacro"
+        issues = check_file(path)
+        self.assertEqual([i.code for i in issues], [])
+
+    def test_mesh_not_found(self):
+        xml = """<robot name="r"><link name="a">
+          <inertial><mass value="1"/>
+          <inertia ixx="0.1" ixy="0" ixz="0" iyy="0.1" iyz="0" izz="0.1"/></inertial>
+          <visual><geometry><mesh filename="meshes/nope.stl"/></geometry></visual>
+          </link></robot>"""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            issues = check_urdf(xml, base_dir=tmp)
+        self.assertIn("mesh-not-found", [i.code for i in issues])
+
+    def test_package_mesh_unresolved_without_map(self):
+        xml = """<robot name="r"><link name="a">
+          <inertial><mass value="1"/>
+          <inertia ixx="0.1" ixy="0" ixz="0" iyy="0.1" iyz="0" izz="0.1"/></inertial>
+          <visual><geometry><mesh filename="package://foo/meshes/a.stl"/></geometry></visual>
+          </link></robot>"""
+        issues = check_urdf(xml, base_dir=".")
+        self.assertIn("mesh-package-unresolved", [i.code for i in issues])
+
+    def test_xacro_undefined_property_errors(self):
+        xml = """<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="r">
+          <link name="${missing}"/></robot>"""
+        issues = check_urdf(xml, filename="r.urdf.xacro")
+        self.assertIn("xacro-expand", [i.code for i in issues])

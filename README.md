@@ -15,6 +15,8 @@ in milliseconds, with zero dependencies.
 python -m urdf_lint robot.urdf
 python -m urdf_lint robot.urdf --json     # machine-readable output
 python -m urdf_lint robot.urdf --strict   # warnings also fail (for CI)
+python -m urdf_lint robot.urdf.xacro      # xacro is expanded first
+python -m urdf_lint robot.urdf --package my_robot=/path/to/my_robot
 ```
 
 Exit code is `0` when clean, `1` when errors are found (or warnings, with
@@ -33,6 +35,18 @@ examples/broken_robot.urdf: ERROR [joint-child-missing] Joint 'elbow' child link
 examples/broken_robot.urdf: ERROR [axis-zero] Joint 'elbow' axis is the zero vector.
 examples/broken_robot.urdf: ERROR [limit-inverted] Joint 'elbow' limit lower (1.0) > upper (-1.0).
 ```
+
+## xacro and mesh paths (v0.2)
+
+`.urdf.xacro` files are expanded before checking with a built-in,
+dependency-free xacro subset: properties, macros with parameters and
+defaults, includes, `$(find pkg)` (via `--package`), args, conditionals,
+and `${...}` math expressions. Unsupported constructs are reported as
+warnings rather than silently dropped.
+
+Mesh filenames are resolved and checked for existence: relative paths
+against the URDF's directory, `package://` paths against `--package`
+mappings, plus mesh scale and extension sanity.
 
 ## What it checks
 

@@ -17,13 +17,24 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true", help="Output issues as JSON")
     parser.add_argument("--strict", action="store_true",
                         help="Treat warnings as failures too")
+    parser.add_argument("--package", action="append", default=[],
+                        metavar="NAME=PATH",
+                        help="Map a ROS package name to a directory for "
+                             "package:// mesh and $(find ...) resolution "
+                             "(repeatable)")
     args = parser.parse_args(argv)
+    package_map = {}
+    for item in args.package:
+        if "=" not in item:
+            parser.error(f"--package expects NAME=PATH, got '{item}'")
+        name, _, path = item.partition("=")
+        package_map[name] = path
 
     report: dict[str, list[dict]] = {}
     failed = False
     for path in args.files:
         try:
-            issues = check_file(path)
+            issues = check_file(path, package_map=package_map or None)
         except OSError as exc:
             print(f"{path}: cannot read file ({exc})", file=sys.stderr)
             failed = True
